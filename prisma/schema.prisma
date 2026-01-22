@@ -1,0 +1,112 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CS
+  AR
+  OPS
+  LEADERSHIP
+  DRIVER
+}
+
+enum DetentionStatus {
+  IDENTIFIED
+  REQUESTED
+  APPROVED
+  INVOICED
+  PAID
+  ENTERED_IN_TMS
+  DRIVER_PAID
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  role      UserRole
+  slackId   String?  @map("slack_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("users")
+}
+
+model Load {
+  id            String          @id @map("load_id")
+  customer      String
+  driverId      String?         @map("driver_id")
+  facility      String
+  arrivalTime   DateTime?       @map("arrival_time")
+  departureTime DateTime?       @map("departure_time")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+
+  detentionCase DetentionCase?
+
+  @@index([driverId])
+  @@index([facility])
+  @@map("loads")
+}
+
+model DetentionCase {
+  id                String          @id @default(uuid())
+  loadId            String          @unique @map("load_id")
+  status            DetentionStatus @default(IDENTIFIED)
+  detentionMinutes  Int?            @map("detention_minutes")
+  detentionAmount   Decimal?        @map("detention_amount") @db.Decimal(10, 2)
+
+  // REQUESTED stage
+  requestedDate     DateTime?       @map("requested_date")
+
+  // APPROVED stage
+  approvedAmount    Decimal?        @map("approved_amount") @db.Decimal(10, 2)
+  approvalReference String?         @map("approval_reference")
+
+  // INVOICED stage
+  invoicedDate      DateTime?       @map("invoiced_date")
+  invoiceNumber     String?         @map("invoice_number")
+
+  // PAID stage
+  paymentDate       DateTime?       @map("payment_date")
+  paymentReference  String?         @map("payment_reference")
+
+  // ENTERED_IN_TMS stage
+  tmsEntryDate      DateTime?       @map("tms_entry_date")
+
+  // DRIVER_PAID stage
+  driverPaidDate    DateTime?       @map("driver_paid_date")
+
+  notes             String?
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  load              Load            @relation(fields: [loadId], references: [id])
+  events            Event[]
+
+  @@index([status])
+  @@index([loadId])
+  @@map("detention_cases")
+}
+
+model Event {
+  id               String        @id @default(uuid())
+  detentionCaseId  String        @map("detention_case_id")
+  eventType        String        @map("event_type")
+  actor            String
+  oldValue         Json?         @map("old_value")
+  newValue         Json?         @map("new_value")
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  detentionCase    DetentionCase @relation(fields: [detentionCaseId], references: [id], onDelete: Cascade)
+
+  @@index([detentionCaseId])
+  @@index([createdAt])
+  @@map("events")
+}
